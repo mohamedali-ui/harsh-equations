@@ -1,0 +1,320 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>معادلات خشنة · قائمة اختيار</title>
+<meta name="description" content="ستاشر معادلة خشنة، كل واحدة تتسمع لوحدها بمعادلة ورسم. من الخشن شوية للأقسى. اختار الأرقام اللي تعجبك.">
+<link rel="canonical" href="https://mohamedali-ui.github.io/harsh-equations/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="معادلات خشنة · قائمة اختيار">
+<meta property="og:description" content="ستاشر معادلة خشنة، كل واحدة تتسمع لوحدها. من الخشن شوية للأقسى.">
+<meta property="og:url" content="https://mohamedali-ui.github.io/harsh-equations/">
+<meta name="theme-color" content="#f2efe6">
+<style>
+  :root{--paper:#f2efe6;--ink:#141414;--dim:#6f6a5e;--red:#e0342a;--card:#faf8f2;--line:#d8d3c5}
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;background:var(--paper);color:var(--ink)}
+  body{font-family:"SF Arabic","Geeza Pro","Segoe UI",Tahoma,"Noto Naskh Arabic",system-ui,sans-serif;
+       padding-top:env(safe-area-inset-top)}
+  header{position:sticky;top:0;z-index:5;background:var(--paper);padding:9px 12px 7px;border-bottom:1px solid var(--line)}
+  header h1{margin:0;font-size:15px;font-weight:700}
+  header p{margin:2px 0 0;font-size:9.5px;color:var(--dim);line-height:1.3}
+  #list{display:flex;flex-direction:column;gap:6px;padding:8px 8px 84px}
+  .row{
+    display:grid;grid-template-columns:20px 1fr 74px 16px;grid-template-rows:auto auto;
+    column-gap:6px;row-gap:2px;align-items:center;
+    background:var(--card);border:1px solid var(--line);border-radius:10px;
+    padding:6px 7px;text-align:right;font-family:inherit;color:inherit;width:100%;
+    transition:border-color .15s,opacity .15s;
+  }
+  .row:active{transform:scale(.99)}
+  .row.on{border-color:var(--red);box-shadow:0 0 0 1px var(--red) inset}
+  .n{font:700 10px/1 ui-monospace,Menlo,monospace;color:var(--dim);direction:ltr;grid-row:1}
+  .nm{font-size:11px;font-weight:700;line-height:1.15;grid-row:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .hot{font-size:9px;color:var(--red);font-weight:700;grid-row:1;opacity:0}
+  .row.is-hot .hot{opacity:1}
+  canvas{grid-row:1 / span 2;grid-column:3;width:74px;height:34px;display:block}
+  .st{grid-row:1;grid-column:4;font-size:9px;color:var(--dim);text-align:center}
+  .row.on .st{color:var(--red)}
+  .fx{grid-row:2;grid-column:1 / span 2;font:400 7.5px/1.25 ui-monospace,Menlo,monospace;color:var(--dim);
+      direction:ltr;text-align:left;unicode-bidi:isolate;max-height:2.6em;overflow:hidden;word-break:break-word}
+  footer{position:fixed;left:0;right:0;bottom:0;z-index:6;background:var(--paper);
+         border-top:1px solid var(--line);padding:7px 10px calc(7px + env(safe-area-inset-bottom));
+         display:flex;flex-direction:column;gap:3px}
+  #stop{width:100%;border:0;border-radius:12px;background:var(--ink);color:#fff;font-family:inherit;
+        font-size:14px;font-weight:700;padding:13px}
+  #stop:active{background:#2b2b2b}
+  .hint{text-align:center;font-size:8.5px;color:var(--dim)}
+  .note{margin:2px 4px 0;padding:8px 10px;border:1px dashed var(--line);border-radius:10px;
+        font-size:9.5px;color:var(--dim);text-align:center;line-height:1.4}
+</style>
+</head>
+<body>
+<header>
+  <h1>معادلات خشنة — قائمة اختيار</h1>
+  <p>ستاشر معادلة من الخشن شوية للأقسى · اضغط الرقم تسمعه لوحده · 🔥 = أقسى واحدة</p>
+</header>
+
+<main id="list"></main>
+
+<footer>
+  <button id="stop">قف</button>
+  <div class="hint">نفس الصوت ونفس السرعة في الكل، اللي بيتغير هو المعادلة بس</div>
+</footer>
+
+<script>
+"use strict";
+/* ======================================================================
+   كل صوت هنا مولّد من المعادلة. مفيش ملفات صوت.
+   نفس الآلة ونفس الشبكة في كل المعادلات، عشان المقارنة بالودن تبقى عادلة.
+   ====================================================================== */
+const BPM = 140, BEAT = 60/BPM, BAR = BEAT*4, SIX = BEAT/4, BARS = 4;
+const STEPS = BARS*16;                  // 64 خطوة (سُدس عشر) في اللوب
+const BASE = 53;                        // y=0 حوالي F3 زي موقع Sound Factory
+const SEMI = 7.79;                      // كل وحدة في y = 7.79 نص تون
+const X0 = 0, X1 = BARS;                // مدى x في اللوب
+
+const hzOf = y => 440*Math.pow(2,((BASE + y*SEMI) - 69)/12);
+const mod=(a,b)=>a-b*Math.floor(a/b);
+const clamp=(v,a,b)=>v<a?a:v>b?b:v;
+
+/* ---------- المعادلات ---------- */
+/* كل واحدة: دالة من x (بالبارات) لـ y. NaN أو اللانهاية = سكوت. */
+const P = [
+  { n:'01', name:'كوسات متراكبة', fx:'y = cos(πx) + 0.5cos(3πx) + 0.25cos(9πx) + 0.125cos(27πx)',
+    f: x => Math.cos(Math.PI*x)+0.5*Math.cos(3*Math.PI*x)+0.25*Math.cos(9*Math.PI*x)+0.125*Math.cos(27*Math.PI*x) },
+
+  { n:'02', name:'سين مقصوص', fx:'y = floor(20·sin(2πx)) / 20',
+    f: x => Math.floor(20*Math.sin(2*Math.PI*x))/20 },
+
+  { n:'03', name:'جذر السين', fx:'y = (1 + mod(floor(x),4)) · √|sin(2πx)| / 2 − 1',
+    f: x => (1+mod(Math.floor(x),4))*Math.sqrt(Math.abs(Math.sin(2*Math.PI*x)))/2 - 1 },
+
+  { n:'04', name:'سين مقوّم', fx:'y = 2·|sin(4πx)| − 1',
+    f: x => 2*Math.abs(Math.sin(4*Math.PI*x)) - 1 },
+
+  { n:'05', name:'نبضة مربعة', fx:'y = 2 · (−1)^floor(8x)',
+    f: x => 2*Math.pow(-1, Math.floor(8*x)) },
+
+  { n:'06', name:'اهتزاز سريع', fx:'y = 1.5 · sin(64πx)',
+    f: x => 1.5*Math.sin(64*Math.PI*x) },
+
+  { n:'07', name:'اهتزاز أسرع', fx:'y = 2.5 · sin(170πx)',
+    f: x => 2.5*Math.sin(170*Math.PI*x) },
+
+  { n:'08', name:'تان مكعّب', fx:'y = tan(x^3 / 20)',
+    f: x => Math.tan(x*x*x/20) },
+
+  { n:'09', name:'تان جوّه سين', fx:'y = tan(10 · sin(πx/8)) / 2',
+    f: x => Math.tan(10*Math.sin(Math.PI*x/8))/2 },
+
+  { n:'10', name:'تان منحني', fx:'y = tan(x·|x|/4 − 4·sin(x/2)) / 2',
+    f: x => Math.tan(x*Math.abs(x)/4 - 4*Math.sin(x/2))/2 },
+
+  { n:'11', name:'تان جوّه النوتة', fx:'y = 5 · tan(π · (0.46·mod(2x,1) − 0.02))',
+    f: x => 5*Math.tan(Math.PI*(0.46*mod(2*x,1)-0.02)) },
+
+  { n:'12', name:'قفزات حادة', fx:'y = piecewise(mod(x,1) < 0.25, −2.2, < 0.5, 2.2, < 0.75, −0.8, 1.4)',
+    f: x => { const m=mod(x,1); return m<0.25?-2.2:(m<0.5?2.2:(m<0.75?-0.8:1.4)); } },
+
+  { n:'13', name:'سين(٨/x)', fx:'y = 2 · sin(8 / (x + 0.01))',
+    f: x => 2*Math.sin(8/(x+0.01)) },
+
+  { n:'14', name:'كسيري', fx:'y = 2sin(3x) + 1.2sin(41x) + 0.8sin(137x) + 0.5sin(419x)',
+    f: x => 2*Math.sin(3*x)+1.2*Math.sin(41*x)+0.8*Math.sin(137*x)+0.5*Math.sin(419*x) },
+
+  { n:'15', name:'قاطع السين-هايبربوليك', fx:'y = 1 / cos(3 · sinh(x/2.5)) / 2',
+    f: x => 1/Math.cos(3*Math.sinh(x/2.5))/2 },
+
+  { n:'16', name:'ضجيج محسوب', fx:'y = 6 · mod(sin(12345.678x) · 43758.5453, 1) − 3',
+    f: x => 6*mod(Math.sin(12345.678*x)*43758.5453,1)-3 }
+];
+const HOT = ['13','14','15','16'];      // أقسى اللي سمعته بالأرقام
+
+/* الترتيب الظاهر: من الأهدأ للأقسى، مقاس بمسافة النغمة بين كل خطوة 3ms */
+const ORDER = ['02','03','08','01','15','10','12','09','04','11','05','13','14','06','07','16'];
+const LIST = ORDER.map((id,i)=>{
+  const p = P.find(q=>q.n===id);
+  return Object.assign({}, p, {num:String(i+1).padStart(2,'0'), hot:i>=12});
+});
+
+/* ---------- الصوت ---------- */
+const CTRL = 0.003;            // النغمة تتحدث كل 3 مللي ثانية من المنحنى
+const LOOP = BARS*BAR;
+let ac=null, nodes=null, playing=null, timer=null, nextT=0, t0=0, perf0=0;
+
+function ensure(){
+  if(ac) return;
+  const AC = window.AudioContext||window.webkitAudioContext;
+  ac = new AC({latencyHint:'interactive'});
+  const comp = ac.createDynamicsCompressor();
+  comp.threshold.value=-14; comp.knee.value=8; comp.ratio.value=4; comp.attack.value=0.003; comp.release.value=0.18;
+  const hp = ac.createBiquadFilter(); hp.type='highpass'; hp.frequency.value=55; hp.Q.value=0.7;
+  const ws = ac.createWaveShaper();
+  const n=2048, c=new Float32Array(n);
+  for(let i=0;i<n;i++){ const x=i*2/n-1; c[i]=Math.tanh(x*3.2)/Math.tanh(3.2); }
+  ws.curve=c; ws.oversample='2x';
+  const lp = ac.createBiquadFilter(); lp.type='lowpass'; lp.frequency.value=4600; lp.Q.value=5;
+  const g = ac.createGain(); g.gain.value=0.20;
+  const out = ac.createGain(); out.gain.value=1;
+  lp.connect(ws).connect(hp).connect(g).connect(comp).connect(out).connect(ac.destination);
+  const a = ac.createOscillator(); a.type='sawtooth'; a.frequency.value=220;
+  const b = ac.createOscillator(); b.type='square'; b.frequency.value=220; b.detune.value=9;
+  const amp = ac.createGain(); amp.gain.value=0.0001;
+  a.connect(amp); b.connect(amp); amp.connect(lp);
+  a.start(); b.start();
+  nodes={a,b,amp,lp,comp,out};
+}
+
+function yAt(p, x){ const v=p.f(x); return (typeof v==='number' && isFinite(v)) ? v : NaN; }
+function stepX(s){ return X0 + (X1-X0)*(s%STEPS)/STEPS; }
+
+function sched(){
+  if(!playing) return;
+  const p = playing;
+  const ahead = ac.currentTime + 0.25;
+  while(nextT < ahead){
+    const ph = ((nextT - t0) % LOOP + LOOP) % LOOP;
+    const x = X0 + (X1-X0)*(ph/LOOP);
+    const y = yAt(p, x);
+    if(isFinite(y)){
+      const f = clamp(hzOf(y), 40, 7000);
+      nodes.a.frequency.setValueAtTime(f, nextT);
+      nodes.b.frequency.setValueAtTime(f*1.006, nextT);
+      if(!nodes.on){ nodes.amp.gain.setTargetAtTime(1, nextT, 0.004); nodes.on=true; }
+    } else if(nodes.on){
+      nodes.amp.gain.setTargetAtTime(0.0001, nextT, 0.004); nodes.on=false;
+    }
+    nextT += CTRL;
+  }
+}
+function start(p){
+  ensure();
+  if(ac.state==='suspended') ac.resume();
+  playing = p; nodes.on=false;
+  t0 = ac.currentTime + 0.05; nextT = t0; perf0 = performance.now()+50;
+  clearInterval(timer); timer = setInterval(sched, 40); sched();
+  paint();
+}
+function stopAll(){
+  playing=null; clearInterval(timer); timer=null;
+  if(nodes && ac){ nodes.amp.gain.cancelScheduledValues(ac.currentTime);
+    nodes.amp.gain.setTargetAtTime(0.0001, ac.currentTime, 0.008); nodes.on=false; }
+  paint();
+}
+
+/* ---------- الرسم ---------- */
+const rows=[];
+function build(){
+  const list=document.querySelector('#list');
+  LIST.forEach(p=>{
+    const el=document.createElement('button');
+    el.className='row'+(p.hot?' is-hot':'');
+    el.innerHTML='<span class="n">'+p.num+'</span><span class="nm">'+p.name+
+      '</span><span class="hot">🔥</span><canvas></canvas><span class="st">▶</span>'+
+      '<div class="fx">'+p.fx+'</div>';
+    list.appendChild(el);
+    rows.push({p, el, cv:el.querySelector('canvas'), g:el.querySelector('canvas').getContext('2d')});
+    el.addEventListener('click',()=>{ (playing===p)? stopAll() : start(p); });
+  });
+  const note=document.createElement('div');
+  note.className='note';
+  note.textContent='+ اللي جاي من الفيديو اللي بعته: مستني المعادلات وتتضاف هنا بالأرقام 17 وطالع.';
+  list.appendChild(note);
+}
+function rangeOf(p){
+  const v=[];
+  for(let i=0;i<400;i++){ const y=yAt(p, X0+(X1-X0)*i/400); if(isFinite(y)) v.push(clamp(y,-12,12)); }
+  if(!v.length) return [-1,1];
+  let mn=Math.min.apply(null,v), mx=Math.max.apply(null,v);
+  if(mx-mn<0.5){ mn-=0.5; mx+=0.5; }
+  return [mn,mx];
+}
+function draw(r, live, pos){
+  const dpr=Math.min(window.devicePixelRatio||1,2.5);
+  const W=74, H=34;
+  if(r.cv.width!==Math.round(W*dpr)){ r.cv.width=Math.round(W*dpr); r.cv.height=Math.round(H*dpr); }
+  const g=r.g; g.setTransform(dpr,0,0,dpr,0,0); g.clearRect(0,0,W,H);
+  if(!r.rng) r.rng=rangeOf(r.p);
+  const mn=r.rng[0], mx=r.rng[1], pad=2;
+  const Y=v=>H-pad-((v-mn)/(mx-mn))*(H-pad*2);
+  g.strokeStyle='#e2ddce'; g.lineWidth=1;
+  g.beginPath(); g.moveTo(0,Y(0)); g.lineTo(W,Y(0)); g.stroke();
+  const N=200;
+  g.strokeStyle='#141414'; g.lineWidth=1; g.lineJoin='round';
+  let pen=false;
+  for(let i=0;i<=N;i++){
+    const x=X0+(X1-X0)*i/N, y=yAt(r.p,x);
+    if(!isFinite(y)){ pen=false; continue; }
+    const yy=Y(clamp(y,mn,mx)), xx=i*W/N;
+    if(!pen){ g.beginPath(); g.moveTo(xx,yy); pen=true; } else g.lineTo(xx,yy);
+  }
+  g.stroke();
+  if(live){
+    const x=pos*W;
+    g.strokeStyle='#e0342a'; g.lineWidth=1.1; g.globalAlpha=.85;
+    g.beginPath(); g.moveTo(x,0); g.lineTo(x,H); g.stroke(); g.globalAlpha=1;
+  }
+}
+function posNow(){
+  if(!playing) return 0;
+  const s=(performance.now()-perf0)/1000;
+  if(s<0) return 0;
+  return ((s/SIX)%STEPS)/STEPS;
+}
+function paint(){
+  const pos=posNow();
+  for(const r of rows){
+    const on = (playing===r.p);
+    r.el.classList.toggle('on', on);
+    r.el.querySelector('.st').textContent = on ? '❚❚' : '▶';
+    draw(r, on, pos);
+  }
+}
+function loop(){ if(playing) paint(); requestAnimationFrame(loop); }
+
+build();
+document.querySelector('#stop').addEventListener('click', stopAll);
+window.addEventListener('resize', ()=>{ for(const r of rows) r.rng=null; paint(); });
+paint();
+requestAnimationFrame(loop);
+
+/* ---------- فحص للمطوّر ---------- */
+window.__dbg = () => ({playing, state: ac?ac.state:'none'});
+window.__render = async (num, sec) => {
+  const p = LIST.find(q=>q.num===num); if(!p) return null;
+  const dur = sec||2*(60/140*4);
+  const off = new OfflineAudioContext(1, Math.ceil(44100*dur), 44100);
+  const comp = off.createDynamicsCompressor();
+  comp.threshold.value=-14; comp.knee.value=8; comp.ratio.value=4;
+  const hp = off.createBiquadFilter(); hp.type='highpass'; hp.frequency.value=55;
+  const ws = off.createWaveShaper(); const nn=2048, c=new Float32Array(nn);
+  for(let i=0;i<nn;i++){ const v=i*2/nn-1; c[i]=Math.tanh(v*3.4)/Math.tanh(3.4); }
+  ws.curve=c;
+  const lp = off.createBiquadFilter(); lp.type='lowpass'; lp.frequency.value=5000; lp.Q.value=6;
+  const g = off.createGain(); g.gain.value=0.16;
+  lp.connect(ws).connect(hp).connect(g).connect(comp).connect(off.destination);
+  const a = off.createOscillator(); a.type='sawtooth';
+  const b = off.createOscillator(); b.type='square'; b.detune.value=7;
+  const amp = off.createGain(); amp.gain.value=1;
+  a.connect(amp); b.connect(amp); amp.connect(lp);
+  const LOOP2 = 4*(60/140*4);
+  for(let t=0;t<dur;t+=0.003){
+    const x = 4*((t%LOOP2)/LOOP2);
+    const y = yAt(p,x);
+    const f = isFinite(y)? clamp(hzOf(y),40,7000) : 0;
+    a.frequency.setValueAtTime(f||40, t);
+    b.frequency.setValueAtTime((f||40)*1.006, t);
+  }
+  a.start(0); b.start(0);
+  const buf = await off.startRendering();
+  const d = buf.getChannelData(0);
+  let zc=0, sum=0, peak=0;
+  for(let i=1;i<d.length;i++){ if((d[i]>=0)!==(d[i-1]>=0)) zc++; sum+=d[i]*d[i]; const v=Math.abs(d[i]); if(v>peak) peak=v; }
+  return {n:num, zcr:Math.round(zc/dur), rms:+Math.sqrt(sum/d.length).toFixed(3), peak:+peak.toFixed(3)};
+};
+window.__scan = () => LIST.map(p=>p.num);
+</script>
+</body>
+</html>
